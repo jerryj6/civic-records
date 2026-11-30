@@ -5,6 +5,8 @@ name: records
 on:
   schedule:
     - cron: "40 9 * * *"  # daily, after the previous day's votes are posted
+    # A second start each day: GitHub delays scheduled runs and can drop one when its runners are busy.
+    - cron: "10 15 * * *"
   workflow_dispatch:
   # A change to the scripts or to this file is published right away rather than at the next day's run.
   push:
@@ -62,6 +64,8 @@ jobs:
           gh release view records >/dev/null 2>&1 || gh release create records --title "Records" \
             --notes "The database released Civic apps download. Rebuilt daily from the official publishers by the records workflow."
           gh release download records --pattern manifest.json --dir "$RUNNER_TEMP/before" || true
+      - name: Test the publishing rules
+        run: python3 data/test_publish.py
       - name: Check and package
         run: python3 data/publish.py "$RUNNER_TEMP/civic.sqlite" "$RUNNER_TEMP/out" "$RUNNER_TEMP/before/manifest.json"
       - name: Publish
