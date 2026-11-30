@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "40 9 * * *"  # daily, after the previous day's votes are posted
   workflow_dispatch:
+  # A change to the scripts or to this file is published right away rather than at the next day's run.
+  push:
+    branches: [main]
+    paths: ["data/**", ".github/workflows/records.yml"]
 
 permissions:
   contents: write  # to attach the files to the "records" release
