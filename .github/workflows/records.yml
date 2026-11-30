@@ -91,7 +91,7 @@ jobs:
           title="The records feed is behind"
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ "$age" -ge 48 ]; then
+          if [ "$age" -ge 0 ]; then
             note="The published records are $age hours old and this run did not replace them: $run. Released Civic apps keep the records they have and say how old they are. The run's log names the step that failed; a publisher refusing the runner clears on its own, a check in publish.py refusing the build does not."
             if [ -n "$open" ]; then gh issue comment "$open" --body "$note"; else gh issue create --title "$title" --body "$note" --assignee "$GITHUB_REPOSITORY_OWNER" || gh issue create --title "$title" --body "$note"; fi
           elif [ -n "$open" ]; then
