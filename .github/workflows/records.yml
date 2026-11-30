@@ -11,7 +11,7 @@ on:
   # A change to the scripts or to this file is published right away rather than at the next day's run.
   push:
     branches: [main]
-    paths: ["data/**", ".github/workflows/records.yml"]
+    paths: ["data/**", ".github/workflows/records.yml", ".github/scripts/**"]
 
 permissions:
   contents: write  # to attach the files to the "records" release
@@ -77,27 +77,7 @@ jobs:
           gh release view records --json assets --jq '.assets[].name' | grep '^civic-' | sort -r | tail -n +4 |
             while read -r old; do gh release delete-asset records "$old" --yes; done
       # The alarm follows the feed, not one run: a publisher having a bad morning is not news, a feed that is two
-      # days old is. One issue, assigned to the repository's owner, opened when the feed falls behind and closed
-      # when it is current again.
+      # days old is. The watch workflow raises the same alarm on its own schedule, in case this job never starts.
       - name: Say so when the feed falls behind
         if: always()
-        run: |
-          rm -rf "$RUNNER_TEMP/now" && gh release download records --pattern manifest.json --dir "$RUNNER_TEMP/now" || true
-          age=$(python3 - "$RUNNER_TEMP/now/manifest.json" <<'PY'
-          import datetime, json, sys
-          try:
-              fetched = datetime.datetime.fromisoformat(json.load(open(sys.argv[1]))["fetched"].replace("Z", "+00:00"))
-              print(int((datetime.datetime.now(datetime.timezone.utc) - fetched).total_seconds() // 3600))
-          except Exception:
-              print(99999)
-          PY
-          )
-          title="The records feed is behind"
-          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ "$age" -ge 48 ]; then
-            note="The published records are $age hours old and this run did not replace them: $run. Released Civic apps keep the records they have and say how old they are. The run's log names the step that failed; a publisher refusing the runner clears on its own, a check in publish.py refusing the build does not."
-            if [ -n "$open" ]; then gh issue comment "$open" --body "$note"; else gh issue create --title "$title" --body "$note" --assignee "$GITHUB_REPOSITORY_OWNER" || gh issue create --title "$title" --body "$note"; fi
-          elif [ -n "$open" ]; then
-            gh issue close "$open" --comment "Current again: the published records are $age hours old. $run"
-          fi
+        run: .github/scripts/feed-alarm.sh

@@ -1,0 +1,44 @@
+# Watches the published records from outside the job that builds them. The records workflow can only report on
+# itself when it is started; this one runs on its own schedule, starts the records job when a day's run was
+# missed, and opens the "records feed is behind" issue when the feed is two days old.
+name: watch
+
+on:
+  schedule:
+    - cron: "17 0,6,12,18 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/watch.yml", ".github/scripts/feed-alarm.sh"]
+
+permissions:
+  contents: read
+  actions: write  # to start the records job and keep both schedules from being paused
+  issues: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub pauses a schedule after 60 days without repository activity; enabling the workflow again resets that.
+      - name: Keep the schedules alive
+        run: |
+          gh workflow enable watch.yml || true
+          gh workflow enable records.yml || true
+      - name: Check the feed's age
+        run: |
+          age=$(.github/scripts/feed-alarm.sh)
+          echo "the published records are $age hours old"
+          # A day's records run that never started, or failed, is made up here rather than waiting for tomorrow's.
+          if [ "$age" -ge 30 ]; then
+            echo "::warning::starting the records job: the feed is $age hours old"
+            gh workflow run records.yml --ref main
+          fi

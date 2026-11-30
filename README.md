@@ -18,7 +18,14 @@ have their portraits carried in the database.
 ## When a build fails
 
 Nothing reaches a phone: the last published records stay in place. A publisher turning the runner away is retried within
-the run and again the next day from what was already downloaded. If the published records are ever more than two days
-old at the end of a run, the workflow opens one issue here, "The records feed is behind", assigned to the repository's
-owner, and closes it when the feed is current again. `publish.py` accepts a build that has lost up to 1% of a Congress's
+the run and again the next day from what was already downloaded.
+
+`.github/workflows/watch.yml` checks the feed four times a day on its own schedule, apart from the job that builds it.
+When the published records are 30 hours old it starts the records job itself, which covers a daily start GitHub
+dropped. When they are two days old it opens one issue here, "The records feed is behind", assigned to the
+repository's owner, and closes it when the feed is current again; the records job does the same at the end of each
+run. Both rely on GitHub starting scheduled workflows in this repository: if it starts neither, nothing here can
+say so, and only a check from outside GitHub would.
+
+`publish.py` accepts a build that has lost up to 1% of a Congress's
 roll calls or votes (a publisher withdrawing a roll call) with a warning on the run, and refuses a larger loss.
