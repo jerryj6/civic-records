@@ -38,7 +38,7 @@ jobs:
           age=$(.github/scripts/feed-alarm.sh)
           echo "the published records are $age hours old"
           # A day's records run that never started, or failed, is made up here rather than waiting for tomorrow's.
-          if [ "$age" -ge 30 ]; then
+          if [ "$age" -ge 0 ]; then
             echo "::warning::starting the records job: the feed is $age hours old"
             gh workflow run records.yml --ref main
           fi
