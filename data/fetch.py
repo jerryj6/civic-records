@@ -82,8 +82,8 @@ def house_rolls():
         number, missing = 1, 0
         while missing < 3:
             batch = [(f"https://clerk.house.gov/evs/{year}/roll{n:03d}.xml", f"house/{year}/roll{n:03d}.xml", False, 6, b"<rollcall-vote>")
-                     for n in range(number, number + 8)]
-            for body in many(batch, 8):
+                     for n in range(number, number + 8)]  # asked for a few at a time: the Clerk turns a busy caller away
+            for body in many(batch, 3):
                 missing = 0 if body else missing + 1
             number += 8
         folder = os.path.join(CACHE, f"house/{year}")
