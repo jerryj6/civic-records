@@ -14,3 +14,11 @@ Released apps download it from there. Nobody runs a server.
 where the database shipped inside the app is built. A change to the scripts there, in particular a new schema
 `FORMAT`, has to be copied here too. `data/shipped.txt` lists the portraits the app ships with; members not on it
 have their portraits carried in the database.
+
+## When a build fails
+
+Nothing reaches a phone: the last published records stay in place. A publisher turning the runner away is retried within
+the run and again the next day from what was already downloaded. If the published records are ever more than two days
+old at the end of a run, the workflow opens one issue here, "The records feed is behind", assigned to the repository's
+owner, and closes it when the feed is current again. `publish.py` accepts a build that has lost up to 1% of a Congress's
+roll calls or votes (a publisher withdrawing a roll call) with a warning on the run, and refuses a larger loss.

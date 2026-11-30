@@ -3,8 +3,8 @@
 
 Usage: python3 data/publish.py built.sqlite out_dir [previous_manifest.json]
 
-Refuses to package a database that is damaged or has lost records against the previous manifest, so a bad day at a
-publisher cannot reach a phone. The app checks the same things again before it uses the file.
+Refuses to package a database that is damaged or has lost more than a sliver of its records against the previous
+manifest, so a bad day at a publisher cannot reach a phone. The app checks the same things again before it uses the file.
 """
 import hashlib
 import json
@@ -14,6 +14,9 @@ import sys
 import zlib
 
 # What the app can count on in every update, whatever the day's downloads looked like.
+# The share of a Congress's roll calls or votes that may go missing between two builds: about 16 roll calls
+# of 1,600. A withdrawn roll call is one; a failed download is hundreds.
+SLACK = 0.01
 FLOOR = {"member": 530, "roll": 1000, "vote": 300000, "bill": 400, "zip": 30000}
 
 
@@ -40,9 +43,15 @@ def main(built, out, previous=None):
                 sys.exit(f"this build ({meta['fetched']}) is not newer than the published one ({before['fetched']})")
             # Roll calls and votes are only ever added to a Congress's record. The records hold two Congresses, so
             # the counts fall once, when a new one is seated and the oldest is let go.
+            # A publisher does now and then withdraw or renumber a roll call, and refusing that forever would stop
+            # every later update. A loss within SLACK is published and said out loud; a larger one is a broken
+            # download and is refused.
             for table in ("roll", "vote") if before.get("congress") in (None, int(meta["congress"])) else ():
-                if counts[table] < before["counts"].get(table, 0):
-                    sys.exit(f"{table} went from {before['counts'][table]} to {counts[table]} rows")
+                had = before["counts"].get(table, 0)
+                if counts[table] < had * (1 - SLACK):
+                    sys.exit(f"{table} went from {had} to {counts[table]} rows, more than {SLACK:.0%} lost")
+                if counts[table] < had:
+                    print(f"::warning::{table} went from {had} to {counts[table]} rows; published, since a publisher can withdraw a roll call")
     with open(built, "rb") as handle:
         raw = handle.read()
     # Raw DEFLATE, which iOS inflates without a third-party library.
