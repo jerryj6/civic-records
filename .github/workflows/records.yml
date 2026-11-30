@@ -1,0 +1,63 @@
+# Rebuilds the records from the official publishers every day and publishes them as the update released apps
+# download. Nobody runs anything: GitHub runs this on its own clock. See README.md.
+name: records
+
+on:
+  schedule:
+    - cron: "40 9 * * *"  # daily, after the previous day's votes are posted
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to attach the files to the "records" release
+  actions: write   # to keep this schedule from being paused
+
+concurrency:
+  group: records
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub pauses a schedule after 60 days without repository activity; enabling the workflow again resets that.
+      - name: Keep the schedule alive
+        run: gh workflow enable records.yml || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pymupdf pillow
+      # The raw downloads, kept between runs so a day's build fetches only what changed.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/civic-data/raw
+          key: raw-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: raw-
+      - name: Download the records
+        run: python3 data/fetch.py
+      - name: Build the database
+        run: python3 data/build.py ~/civic-data/raw "$RUNNER_TEMP/civic.sqlite"
+      # Saved even when the download stopped partway, so the next run carries on from there.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/civic-data/raw
+          key: raw-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Fetch what is published now
+        run: |
+          gh release view records >/dev/null 2>&1 || gh release create records --title "Records" \
+            --notes "The database released Civic apps download. Rebuilt daily from the official publishers by the records workflow."
+          gh release download records --pattern manifest.json --dir "$RUNNER_TEMP/before" || true
+      - name: Check and package
+        run: python3 data/publish.py "$RUNNER_TEMP/civic.sqlite" "$RUNNER_TEMP/out" "$RUNNER_TEMP/before/manifest.json"
+      - name: Publish
+        run: |
+          # The database first: a phone that reads the new manifest must find the file it names.
+          gh release upload records "$RUNNER_TEMP"/out/civic-*.sqlite.deflate --clobber
+          gh release upload records "$RUNNER_TEMP/out/manifest.json" --clobber
+          # Keep the three newest databases; a phone mid-download of yesterday's still finds it.
+          gh release view records --json assets --jq '.assets[].name' | grep '^civic-' | sort -r | tail -n +4 |
+            while read -r old; do gh release delete-asset records "$old" --yes; done
