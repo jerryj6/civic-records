@@ -17,6 +17,8 @@ import zlib
 # The share of a Congress's roll calls or votes that may go missing between two builds: about 16 roll calls
 # of 1,600. A withdrawn roll call is one; a failed download is hundreds.
 SLACK = 0.01
+# The most votes one roll call holds: every seat in the House.
+ONE = 441
 FLOOR = {"member": 530, "roll": 1000, "vote": 300000, "bill": 400, "zip": 30000}
 
 
@@ -26,12 +28,26 @@ def describe(path):
         sys.exit("the database fails sqlite's own check")
     meta = dict(db.execute("SELECT key, value FROM meta"))
     counts = {table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in FLOOR}
+    # Roll calls and votes of each Congress on its own: beside a finished Congress, a new one's whole record is a sliver.
+    each = {}
+    for congress, rolls, votes in db.execute(
+            "SELECT roll.congress, COUNT(DISTINCT roll.id), COUNT(vote.roll_id) FROM roll LEFT JOIN vote ON vote.roll_id = roll.id GROUP BY 1"):
+        each[str(congress)] = dict(roll=rolls, vote=votes)
     db.close()
-    return meta, counts
+    return meta, counts, each
+
+
+def lost(what, had, has):
+    """Refuses a loss past SLACK, or past one roll call where a Congress's record is still short."""
+    spare = max(had * SLACK, 1 if what.endswith("roll") else ONE)
+    if has < had - spare:
+        sys.exit(f"{what} went from {had} to {has} rows, more than a withdrawn roll call or {SLACK:.0%} lost")
+    if has < had:
+        print(f"::warning::{what} went from {had} to {has} rows; published, since a publisher can withdraw a roll call")
 
 
 def main(built, out, previous=None):
-    meta, counts = describe(built)
+    meta, counts, each = describe(built)
     for table, least in FLOOR.items():
         if counts[table] < least:
             sys.exit(f"{table} has {counts[table]} rows, fewer than the {least} every build has had")
@@ -46,12 +62,16 @@ def main(built, out, previous=None):
             # A publisher does now and then withdraw or renumber a roll call, and refusing that forever would stop
             # every later update. A loss within SLACK is published and said out loud; a larger one is a broken
             # download and is refused.
-            for table in ("roll", "vote") if before.get("congress") in (None, int(meta["congress"])) else ():
-                had = before["counts"].get(table, 0)
-                if counts[table] < had * (1 - SLACK):
-                    sys.exit(f"{table} went from {had} to {counts[table]} rows, more than {SLACK:.0%} lost")
-                if counts[table] < had:
-                    print(f"::warning::{table} went from {had} to {counts[table]} rows; published, since a publisher can withdraw a roll call")
+            # Each Congress is held to its own earlier count, so a new Congress losing its first weeks is not hidden
+            # by the finished one's 1,600 roll calls. A Congress let go at a turnover is not in this build and not
+            # compared. A manifest from before the counts were kept apart is compared on the totals.
+            if "congresses" in before:
+                for congress, had in before["congresses"].items():
+                    for table in ("roll", "vote") if int(congress) >= int(meta["congress"]) - 1 else ():
+                        lost(f"{congress}th Congress {table}", had[table], each.get(congress, {}).get(table, 0))
+            elif before.get("congress") in (None, int(meta["congress"])):
+                for table in ("roll", "vote"):
+                    lost(table, before["counts"].get(table, 0), counts[table])
     with open(built, "rb") as handle:
         raw = handle.read()
     # Raw DEFLATE, which iOS inflates without a third-party library.
@@ -62,7 +82,7 @@ def main(built, out, previous=None):
     with open(os.path.join(out, name), "wb") as handle:
         handle.write(packed)
     manifest = dict(format=int(meta["format"]), congress=int(meta["congress"]), fetched=meta["fetched"], file=name, bytes=len(packed), size=len(raw),
-                    sha256=hashlib.sha256(raw).hexdigest(), counts=counts)
+                    sha256=hashlib.sha256(raw).hexdigest(), counts=counts, congresses=each)
     with open(os.path.join(out, "manifest.json"), "w") as handle:
         json.dump(manifest, handle, indent=1)
     print(json.dumps(manifest, indent=1))
