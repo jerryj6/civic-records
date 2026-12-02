@@ -1,5 +1,9 @@
 # civic-records
 
+[![Records Release](https://img.shields.io/github/v/release/jerryj6/civic-records?style=flat-square&label=Feed)](https://github.com/jerryj6/civic-records/releases/tag/records)
+[![Daily Rebuild](https://img.shields.io/github/actions/workflow/status/jerryj6/civic-records/records.yml?style=flat-square&label=Daily%20Rebuild)](https://github.com/jerryj6/civic-records/actions/workflows/records.yml)
+[![Watch](https://img.shields.io/github/actions/workflow/status/jerryj6/civic-records/watch.yml?style=flat-square&label=Watch)](https://github.com/jerryj6/civic-records/actions/workflows/watch.yml)
+
 The records feed for the Civic app. Once a day GitHub rebuilds the app's database from the official publishers
 (the House Clerk, the Senate, GPO, the Census Bureau, the FEC) and attaches it to this repository's `records` release.
 Released apps download it from there. Nobody runs a server.
